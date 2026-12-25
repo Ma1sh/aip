@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.10)
+project(Benchmark LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+include(CTest)
+add_library(Core src/Timer.cpp tests/Generators.cpp)
+target_include_directories(Core PUBLIC src tests)
+add_executable(Benchmark src/main.cpp)
+target_link_libraries(Benchmark PRIVATE Core)
+add_executable(BenchmarkUTRunner tests/testMain.cpp tests/Fixture.cpp tests/Containers.cpp)
+target_link_libraries(BenchmarkUTRunner PRIVATE Core)
+add_test(NAME BenchmarkUTRunner COMMAND BenchmarkUTRunner)
+
