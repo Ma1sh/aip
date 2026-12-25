@@ -1,88 +1,69 @@
-#include <iostream>
-#include <string>
-
 #include "Converter.h"
-
-std::ostream& operator<<(std::ostream& os, NConverter::EConversionType ct)
-{
-    switch (ct)
-    {
-        case NConverter::EConversionType::MillimeterToMeter:
-            return os << "MillimeterToMeter";
-        case NConverter::EConversionType::CentimeterToMeter:
-            return os << "CentimeterToMeter";
-        case NConverter::EConversionType::DecimeterToMeter:
-            return os << "DecimeterToMeter";
-        case NConverter::EConversionType::MeterToKilometer:
-            return os << "MeterToKilometer";
-        default:
-            return os << "Unknown conversion type";
-    }
-
-}
-
-int main(int argc, char* argv[])
-{
-    if (argc != 5)
-    {
-        std::cerr << "Usage: --in <input> --ct <conversion_type>" << std::endl;
-        std::cerr << "Conversion types: 0=MillimeterToMeter, 1=CentimeterToMeter, 2=DecimeterToMeter, 3=MeterToKilometer" << std::endl;
-        return 1;
-    }
-    
-    double input_value = 0.0;
-    int conversion_type = -1;
-    
-    // Parse command line arguments
-    for (int i = 1; i < argc; i += 2)
-    {
-        if (i + 1 >= argc)
-        {
-            std::cerr << "Error: Missing value for argument " << argv[i] << std::endl;
-            return 1;
-        }
-        
-        std::string arg = argv[i];
-        std::string value = argv[i + 1];
-        
-        if (arg == "--in")
-        {
-            try
-            {
-                input_value = std::stod(value);
-            }
-            catch (const std::exception&)
-            {
-                std::cerr << "Error: Invalid input value '" << value << "'. Must be a number." << std::endl;
-                return 1;
-            }
-        }
-        else if (arg == "--ct")
-        {
-            try
-            {
-                conversion_type = std::stoi(value);
-                if (conversion_type < 0 || conversion_type > 3)
-                {
-                    std::cerr << "Error: Invalid conversion type '" << value << "'. Must be 0, 1, 2, or 3." << std::endl;
-                    return 1;
-                }
-            }
-            catch (const std::exception& e)
-            {
-                std::cerr << "Error: Invalid conversion type '" << value << "'. Must be a number." << std::endl;
-                return 1;
-            }
-        }
-        else
-        {
-            std::cerr << "Error: Unknown argument '" << arg << "'" << std::endl;
-            return 1;
-        }
-    }
-    
-    auto ct = static_cast<NConverter::EConversionType>(conversion_type);
-    std::cout << input_value << " " << ct << " equals " << NConverter::Convert(input_value, ct) << std::endl;
-
+#include "MassConverter.h"
+#include "TemperatureConverter.h"
+#include "TimeConverter.h"
+#include <iomanip>
+#include <iostream>
+#include <map>
+#include <stdexcept>
+using namespace std;
+int main(int argc, char **argv) try {
+  if (argc == 1 || (argc == 2 && string(argv[1]) == "--help")) {
+    cout
+        << "BasicUT [--mode length|mass|temperature|time] --in NUMBER --ct ID\n"
+        << "length: 0=MillimeterToMeter 1=CentimeterToMeter 2=DecimeterToMeter "
+           "3=MeterToKilometer 4=MeterToMillimeter 5=MeterToCentimeter "
+           "6=MeterToDecimeter 7=KilometerToMeter\n"
+        << "mass: 0=MilligramToGram 1=GramToKilogram 2=KilogramToTon "
+           "3=TonToKilogram 4=PoundToKilogram\n"
+        << "temperature: 0=CelsiusToFahrenheit 1=FahrenheitToCelsius "
+           "2=CelsiusToKelvin 3=KelvinToCelsius 4=FahrenheitToKelvin\n"
+        << "time: 0=SecondToMinute 1=MinuteToHour 2=HourToDay 3=DayToWeek "
+           "4=SecondToHour\n"
+        << "BasicUT --mode duration --in SECONDS\n";
+    return argc == 1 ? 1 : 0;
+  }
+  map<string, string> args;
+  for (int i = 1; i < argc; i += 2) {
+    string k = argv[i];
+    if (i + 1 >= argc || args.count(k) ||
+        (k != "--in" && k != "--ct" && k != "--mode"))
+      throw invalid_argument(k);
+    args[k] = argv[i + 1];
+  }
+  auto mode = args.count("--mode") ? args.at("--mode") : "length";
+  auto value = args.at("--in");
+  size_t pos;
+  if (mode == "duration") {
+    auto seconds = stoll(value, &pos);
+    if (pos != value.size() || args.count("--ct"))
+      throw invalid_argument("duration");
+    cout << NTimeConverter::FormatDuration(seconds) << endl;
     return 0;
+  }
+  auto x = stod(value, &pos);
+  if (pos != value.size())
+    throw invalid_argument("input");
+  int id = stoi(args.at("--ct"), &pos);
+  if (pos != args.at("--ct").size())
+    throw invalid_argument("type");
+  double y;
+  if (mode == "length")
+    y = NConverter::Convert(x, static_cast<NConverter::EConversionType>(id));
+  else if (mode == "mass")
+    y = NMassConverter::Convert(
+        x, static_cast<NMassConverter::EMassConversionType>(id));
+  else if (mode == "temperature")
+    y = NTemperatureConverter::Convert(
+        x, static_cast<NTemperatureConverter::ETemperatureConversionType>(id));
+  else if (mode == "time")
+    y = NTimeConverter::Convert(
+        x, static_cast<NTimeConverter::ETimeConversionType>(id));
+  else
+    throw invalid_argument("mode");
+  cout << setprecision(12) << mode << " [" << id << "] " << x << " -> " << y
+       << endl;
+} catch (const exception &e) {
+  cerr << "Error: " << e.what() << ". See --help\n";
+  return 1;
 }
