@@ -1,180 +1,203 @@
+#include "Fixture.h"
+#include "Generators.h"
+#include "Sorting.h"
 #include <iostream>
-#include <functional>
-#include <random>
-#include <string>
-#include <vector>
-
-#include "../src/Timer.h"
-#include "../src/Sorting.h"
-
-std::vector<int> GenerateIntVector(size_t size, int minVal, int maxVal)
-{
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_int_distribution<> dist(minVal, maxVal);
-
-    std::vector<int> result(size);
-    for (auto& val : result)
-    {
-        val = dist(gen);
-    }
-
-    return result;
+#include <numeric>
+#include <tuple>
+using namespace std;
+using namespace NBenchmark;
+const vector<string> names = {"BubbleSortClassic", "BubbleSortOptimized",
+                              "InsertionSort",     "SelectionSort",
+                              "std::sort",         "MergeSort",
+                              "QuickSort",         "QuickSortMedian",
+                              "HeapSort",          "std::stable_sort"};
+template <class T> void Sort(vector<T> &a, int id) {
+  switch (id) {
+  case 0:
+    BubbleSortClassic(a);
+    break;
+  case 1:
+    BubbleSortOptimized(a);
+    break;
+  case 2:
+    InsertionSort(a);
+    break;
+  case 3:
+    SelectionSort(a);
+    break;
+  case 4:
+    StdSort(a);
+    break;
+  case 5:
+    MergeSort(a);
+    break;
+  case 6:
+    QuickSort(a);
+    break;
+  case 7:
+    QuickSortMedian(a);
+    break;
+  case 8:
+    HeapSort(a);
+    break;
+  case 9:
+    stable_sort(a.begin(), a.end());
+    break;
+  }
 }
-
-std::vector<double> GenerateDoubleVector(size_t size, double minVal, double maxVal)
-{
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_real_distribution<> dist(minVal, maxVal);
-
-    std::vector<double> result(size);
-    for (auto& val : result)
-    {
-        val = dist(gen);
-    }
-
-    return result;
-}
-
-std::vector<std::string> GenerateStringVector(size_t size, int minStringSize, int maxStringSize)
-{
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    std::uniform_int_distribution<> len_dist(minStringSize, maxStringSize);
-    std::uniform_int_distribution<> char_dist(97, 122);
-
-    std::vector<std::string> result(size);
-    for (auto& str : result)
-    {
-        size_t len = len_dist(gen);
-        str.resize(len);
-        for (auto& c : str)
-        {
-            c = char_dist(gen);
-        }
-    }
-
-    return result;
-}
-
-class CTestCase
-{
-public:
-    explicit CTestCase(const std::string& name, std::function<int()> test) :
-        m_name(name),
-        m_test(std::move(test))
-    {
-    }
-
-    const std::string& GetName() const
-    {
-        return m_name;
-    }
-
-    int operator()() const
-    {
-        return m_test();
-    }
-
-private:
-    const std::string m_name;
-    const std::function<int()> m_test;
+struct Counted {
+  int value;
+  inline static long long comparisons = 0, swaps = 0;
+  Counted(int x) : value(x) {}
+  friend bool operator<(Counted x, Counted y) {
+    ++comparisons;
+    return x.value < y.value;
+  }
+  friend void swap(Counted &a, Counted &b) {
+    ++swaps;
+    std::swap(a.value, b.value);
+  }
 };
-
-
-class CFixture
-{
-public:
-    void AddTest(const CTestCase& test)
-    {
-        m_tests.emplace_back(std::move(test));
+template <class T>
+int CompareSorts(CFixture &f, const vector<T> &data, int first, int last,
+                 bool count = false) {
+  auto ref = data;
+  sort(ref.begin(), ref.end());
+  if (!is_sorted(ref.begin(), ref.end()))
+    return 1;
+  for (int i = first; i <= last; ++i) {
+    vector<T> a;
+    f.Time(
+        names[i], data.size(), [&] { a = data; }, [&] { Sort(a, i); },
+        [&] { return is_sorted(a.begin(), a.end()) && a == ref; });
+    if constexpr (is_same_v<T, int>) {
+      if (count) {
+        vector<Counted> b(data.begin(), data.end());
+        Counted::comparisons = Counted::swaps = 0;
+        Sort(b, i);
+        cout << "operations " << data.size() << " " << names[i] << " "
+             << Counted::comparisons << " " << Counted::swaps << endl;
+        if (!is_sorted(b.begin(), b.end()))
+          return 1;
+      }
     }
-
-    void Run()
+  }
+  return 0;
+}
+int SortIntVector(CFixture &f, size_t n, int lo, int hi) {
+  auto data = GenerateIntVector(n, lo, hi);
+  for (int id : {0, 4}) {
+    auto a = data;
     {
-        std::cout << "Running " << m_tests.size() << " tests..." << std::endl;
-
-        for (const auto& test : m_tests)
-        {
-            try
-            {
-                std::cout << "--------------------------------" << std::endl;
-                std::cout << "Test " << test.GetName() << std::endl;
-                std::cout << "--------------------------------" << std::endl;
-                const auto result = test();
-                if (result == 0)
-                {
-                    m_passed++;
-                    std::cout << "[PASS] Test " << test.GetName() << std::endl;
-                }
-                else
-                {
-                    m_failed++;
-                    std::cout << "[FAIL] Test " << test.GetName() << ": " << result << std::endl;
-                }
-            }
-            catch (const std::exception& e)
-            {
-                m_failed++;
-                std::cout << "[FAIL] Test " << test.GetName() << ": " << e.what() << std::endl;
-            }
-        }
-
-        std::cout << "Results: " << m_passed << " passed, " << m_failed << " failed\n";
+      CTimer timer(names[id]);
+      Sort(a, id);
     }
-
-private:
-    std::vector<CTestCase> m_tests;
-    int m_passed = 0;
-    int m_failed = 0;
-};
-
-int SortIntVector(size_t size, int minVal, int maxVal)
-{
-    {
-        auto vec = GenerateIntVector(size, minVal, maxVal);
-        NBenchmark::CTimer timer;
-        NBenchmark::BubbleSortClassic(vec);
-    }
-
-    {
-        auto vec = GenerateIntVector(size, minVal, maxVal);
-        NBenchmark::CTimer timer;
-        NBenchmark::StdSort(vec);
-    }
-
-    return 0;
+    if (!is_sorted(a.begin(), a.end()))
+      return 1;
+  }
+  return CompareSorts(f, data, 0, 9);
 }
-
-int Test1()
-{
-    return SortIntVector(1000, 0, 1000);
+template <class T, class C>
+void Custom(CFixture &f, string name, const vector<T> &data, C less) {
+  vector<T> a;
+  f.Time(
+      name, data.size(), [&] { a = data; }, [&] { StdSort(a, less); },
+      [&] { return is_sorted(a.begin(), a.end(), less); });
 }
-
-int Test2()
-{
-    return SortIntVector(5000, 0, 1000);
+int People(CFixture &f) {
+  auto a = GeneratePeople(100000);
+  Custom(f, "age", a, [](auto &x, auto &y) { return x.age < y.age; });
+  Custom(f, "surname_name", a, [](auto &x, auto &y) {
+    return tie(x.surname, x.name) < tie(y.surname, y.name);
+  });
+  Custom(f, "salary_desc", a,
+         [](auto &x, auto &y) { return x.salary > y.salary; });
+  vector<SPerson *> p;
+  for (auto &x : a)
+    p.push_back(&x);
+  vector<size_t> idx(a.size());
+  iota(idx.begin(), idx.end(), 0);
+  Custom(f, "age_pointer", p, [](auto x, auto y) { return x->age < y->age; });
+  Custom(f, "age_index", idx,
+         [&](size_t x, size_t y) { return a[x].age < a[y].age; });
+  for (bool large : {false, true}) {
+    auto strings =
+        GenerateStringVector(a.size(), large ? 100 : 1, large ? 200 : 8);
+    string label = large ? "long" : "short";
+    Custom(f, label, strings, less<string>{});
+    for (auto &s : strings)
+      s = "prefix_prefix_prefix_" + s;
+    Custom(f, label + "_prefix", strings, less<string>{});
+  }
+  return 0;
 }
-
-int Test3()
-{
-    return SortIntVector(100, 10'000'000, 100'000'000);
-}
-
-// #1 Поддержать тестовые случаи для std::string
-// #2 Найти модификацию BubbleSort, которая поможет снизить сложность исходного алгоритма и добавить ее в тесты
-// #3 Использовать сортировку другого класса. Например, вставками
-// #4 сохранять результаты тестов в файл (опционально)
-int main()
-{
-    CFixture f;
-
-    f.AddTest(CTestCase("Test1 (size: 1000, minVal: 0, maxVal: 1000)", Test1));
-    f.AddTest(CTestCase("Test2 (size: 5000, minVal: 0, maxVal: 1000)", Test2));
-    f.AddTest(CTestCase("Test3 (size: 100, minVal: 10'000'000, maxVal: 100'000'000)", Test3));
-
-    f.Run();
-
-    return 0;
+int main(int argc, char **argv) try {
+  CFixture f(argc, argv);
+  f.AddTest({"Edges", [&] {
+               for (auto a : vector<vector<int>>{
+                        {}, {1}, {2, 1}, {1, 2}, {3, 3}, {2, 1, 2, 0}})
+                 if (CompareSorts(f, a, 0, 9))
+                   return 1;
+               return 0;
+             }});
+  f.AddTest({"Int", [&] {
+               return SortIntVector(f, 1000, 0, 1000) ||
+                      SortIntVector(f, 5000, 0, 1000) ||
+                      SortIntVector(f, 100, 10000000, 100000000);
+             }});
+  f.AddTest({"Strings", [&] {
+               return CompareSorts(f, GenerateStringVector(100, 1, 10), 0, 9);
+             }});
+  f.AddTest({"Double", [&] {
+               return CompareSorts(f, GenerateDoubleVector(100, -10, 10), 0, 9);
+             }});
+  for (string kind : {"random", "sorted", "reverse", "nearly"})
+    f.AddTest({"V1_" + kind, [&, kind] {
+                 for (int n : {1000, 2000, 4000, 8000}) {
+                   auto a = kind == "random" ? GenerateIntVector(n, 0, 10000000)
+                            : kind == "nearly" ? NearlySorted(n)
+                                               : Ordered(n, kind == "reverse");
+                   if (CompareSorts(f, a, 0, 4, true))
+                     return 1;
+                 }
+                 return 0;
+               }});
+  f.AddTest({"V2_random", [&] {
+               for (int n : {10000, 20000, 40000, 80000, 100000, 1000000})
+                 if (CompareSorts(f, GenerateIntVector(n, 0, 10000000), 4, 9))
+                   return 1;
+               return 0;
+             }});
+  f.AddTest({"V2_sorted", [&] {
+               for (int n : {10000, 100000})
+                 if (CompareSorts(f, Ordered(n), 6, 7))
+                   return 1;
+               return 0;
+             }});
+  f.AddTest({"V2_equal", [&] {
+               return CompareSorts(f, GenerateIntVector(10000, 7, 7), 0, 9);
+             }});
+  f.AddTest({"V3_people_strings", [&] { return People(f); }});
+  f.AddTest({"V4_containers", [&] {
+               for (int n : {1000, 10000, 100000})
+                 Containers(f, n);
+               return 0;
+             }});
+  f.AddTest({"V4_search", [&] {
+               for (int n : {1000, 10000, 100000})
+                 Searches(f, n);
+               return 0;
+             }});
+  f.AddTest({"V5_graph", [&] {
+               for (int n = 1000; n <= 16000; n *= 2) {
+                 auto a = GenerateIntVector(n, 0, 10000000);
+                 if (CompareSorts(f, a, 0, 0) || CompareSorts(f, a, 4, 4))
+                   return 1;
+               }
+               return 0;
+             }});
+  return f.Run();
+} catch (const exception &e) {
+  cerr << e.what() << endl;
+  return 1;
 }

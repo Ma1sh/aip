@@ -1,31 +1,13 @@
 cmake_minimum_required(VERSION 3.10)
-
-project(Benchmark)
-
+project(Benchmark LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
 include(CTest)
-
-set(Benchmark_SRCS
-    src/main.cpp
-    src/Timer.cpp
-    src/Timer.h
-    src/Sorting.h
-)
-
-add_executable(Benchmark
-    ${Benchmark_SRCS}
-)
-
-# Tests
-set(BenchmarkUT_SRCS
-    tests/testMain.cpp
-    src/Timer.cpp
-    src/Sorting.h
-)
-
-add_executable(BenchmarkUTRunner
-    ${BenchmarkUT_SRCS}
-)
+add_library(Core src/Timer.cpp tests/Generators.cpp)
+target_include_directories(Core PUBLIC src tests)
+add_executable(Benchmark src/main.cpp)
+target_link_libraries(Benchmark PRIVATE Core)
+add_executable(BenchmarkUTRunner tests/testMain.cpp tests/Fixture.cpp tests/Containers.cpp)
+target_link_libraries(BenchmarkUTRunner PRIVATE Core)
+add_test(NAME BenchmarkUTRunner COMMAND BenchmarkUTRunner)
 
