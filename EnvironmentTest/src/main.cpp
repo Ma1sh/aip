@@ -2,7 +2,7 @@
 
 int main()
 {
-    std::cout << "EnvironmentTest OK" << std::endl;
+    std::cout << "Hello!" << std::endl;
 
     return 0;
 }
